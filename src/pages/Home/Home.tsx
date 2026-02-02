@@ -15,7 +15,7 @@ const Home: React.FC = () => {
   const [result, setResult] = useState<ProductOutput | null>(null);
   const [showModal, setShowModal] = useState(false); // Bật/tắt Popup
 
-  // 2. Xử lý tìm kiếm
+  // 2. Xử lý tìm kiếm (Đã cập nhật để hỗ trợ tra cứu không cần ví)
   const handleSearch = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!productId.trim()) return;
@@ -24,13 +24,18 @@ const Home: React.FC = () => {
     setResult(null);
 
     try {
+      console.log(`🔎 Đang tra cứu ID: ${productId}...`);
+      
       // Gọi Smart Contract lấy dữ liệu
+      // Lưu ý: productService.get đã được cấu hình dùng RPC công cộng nếu không có ví
       const data = await productService.get(Number(productId));
+      
       setResult(data);
       setShowModal(true); // Tìm thấy thì hiện Popup
     } catch (error: any) {
-      alert("❌ Không tìm thấy sản phẩm này trên Blockchain (hoặc chưa kết nối ví)!");
-      console.error(error);
+      console.error("Lỗi tra cứu:", error);
+      // Thông báo thân thiện cho người dùng phổ thông
+      alert("⚠️ Không tìm thấy sản phẩm! Vui lòng kiểm tra lại mã ID hoặc thử lại sau.");
     } finally {
       setLoading(false);
     }
@@ -41,6 +46,10 @@ const Home: React.FC = () => {
     setShowModal(false);
     setResult(null);
   };
+
+  // 4. Lấy URL gốc của trang web hiện tại để tạo link QR code
+  // Ví dụ: http://localhost:5173 hoặc https://channong.vercel.app
+  const currentOrigin = typeof window !== 'undefined' ? window.location.origin : '';
 
   return (
     <div className="home-wrapper">
@@ -147,8 +156,11 @@ const Home: React.FC = () => {
 
               {/* Cột QR */}
               <div style={{ flex: 1, textAlign: 'center', display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center' }}>
+                {/* Tạo QR Code dẫn về trang web hiện tại kèm tham số ID.
+                    Khi người dùng quét, họ sẽ mở ra trang web này và thấy thông tin sản phẩm.
+                */}
                 <img 
-                  src={`https://api.qrserver.com/v1/create-qr-code/?size=160x160&data=${encodeURIComponent('https://<project-name>.vercel.app/verify?id=' + result.id)}`}
+                  src={`https://api.qrserver.com/v1/create-qr-code/?size=160x160&data=${encodeURIComponent(`${currentOrigin}/?id=${result.id}`)}`}
                   alt="QR Code"
                   style={{ borderRadius: '8px', border: '4px solid white', boxShadow: '0 2px 10px rgba(0,0,0,0.1)' }} 
                 />
