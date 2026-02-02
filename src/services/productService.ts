@@ -1,9 +1,8 @@
 // src/services/productService.ts
 import { ethers } from 'ethers';
 import ChanNongABI from '../abis/ChanNong.json';
-import { CONTRACT_ADDRESS } from '../abis/contractConfig';
+import { CONTRACT_ADDRESS, RPC_URL } from '../abis/contractConfig';
 
-// 1. Dữ liệu đầu vào
 export interface ProductInput {
   productId: number;
   name: string;
@@ -14,7 +13,6 @@ export interface ProductInput {
   expiryDate: string;
 }
 
-// 2. Dữ liệu đầu ra
 export interface ProductOutput {
   id: number;
   name: string;
@@ -27,74 +25,76 @@ export interface ProductOutput {
   exists: boolean;
 }
 
-// --- KHÔNG CẦN declare global NỮA ĐỂ TRÁNH LỖI XUNG ĐỘT ---
-
-const getContract = async (withSigner = false) => {
-  // Ép kiểu window thành any để truy cập ethereum mà không bị lỗi TS
-  const { ethereum } = window as any;
-
-  if (!ethereum) throw new Error("Vui lòng cài đặt ví MetaMask!");
-
-  const provider = new ethers.BrowserProvider(ethereum);
-  
-  if (withSigner) {
-    const signer = await provider.getSigner();
-    return new ethers.Contract(CONTRACT_ADDRESS, ChanNongABI.abi, signer);
-  } else {
-    return new ethers.Contract(CONTRACT_ADDRESS, ChanNongABI.abi, provider);
-  }
-};
-
 const productService = {
-  // --- HÀM GHI ---
+  // --- HÀM GHI (Cần Ví - Write) ---
   add: async (data: ProductInput): Promise<{ txHash: string }> => {
     try {
-      const contract = await getContract(true);
-      
-      console.log("📡 Đang gửi dữ liệu xuống Blockchain:", data);
+      // 1. Kiểm tra ví
+      const { ethereum } = window as any;
+      if (!ethereum) throw new Error("Vui lòng cài đặt ví MetaMask để thực hiện thao tác này!");
 
+      // 2. Kết nối ví
+      const provider = new ethers.BrowserProvider(ethereum);
+      const signer = await provider.getSigner();
+
+      // 3. Tạo Contract instance với Signer
+      const contract = new ethers.Contract(CONTRACT_ADDRESS, ChanNongABI.abi, signer);
+      
+      console.log("📡 Đang gửi dữ liệu...", data);
+      
+      // 4. Gọi hàm
       const tx = await contract.addProduct(
-        data.productId,         
-        data.name,              
-        data.origin,            
-        data.qualityStandard,   
-        data.inspectionResult,  
-        data.productionDate,    
-        data.expiryDate         
+        data.productId, data.name, data.origin, data.qualityStandard,
+        data.inspectionResult, data.productionDate, data.expiryDate
       );
-
-      console.log("⏳ Đang chờ xác nhận giao dịch...");
-      await tx.wait(); 
       
+      await tx.wait(); 
       return { txHash: tx.hash };
-
     } catch (error: any) {
-      console.error("Lỗi Blockchain:", error);
-      if (error.reason) throw new Error(error.reason); 
-      throw new Error(error.message || "Giao dịch thất bại");
+      console.error("Lỗi Blockchain (Ghi):", error);
+      throw new Error(error.reason || error.message || "Giao dịch thất bại");
     }
   },
 
-  // --- HÀM ĐỌC ---
+  // --- HÀM ĐỌC (Không cần Ví - Read Only) ---
   get: async (id: number): Promise<ProductOutput> => {
     try {
-      const contract = await getContract(false);
+      // 1. LUÔN LUÔN dùng RPC Công cộng để đọc
+      // Điều này giúp người dùng không cần ví, hoặc ví đang sai mạng vẫn đọc được
+      const provider = new ethers.JsonRpcProvider(RPC_URL);
+      
+      // 2. Tạo Contract instance với Provider (chỉ đọc)
+      const contract = new ethers.Contract(CONTRACT_ADDRESS, ChanNongABI.abi, provider);
+      
+      console.log(`🔍 Đang tra cứu ID ${id} qua RPC: ${RPC_URL}`);
+      
+      // 3. Gọi hàm
       const result = await contract.getProduct(id);
-
+      
       return {
         id: Number(result.id), 
-        name: result.name,
-        origin: result.origin,
+        name: result.name, 
+        origin: result.origin, 
         qualityStandard: result.qualityStandard,
-        inspectionResult: result.inspectionResult,
+        inspectionResult: result.inspectionResult, 
         productionDate: result.productionDate, 
-        expiryDate: result.expiryDate,         
-        producer: result.producer,
+        expiryDate: result.expiryDate, 
+        producer: result.producer, 
         exists: result.exists
       };
     } catch (error: any) {
-      console.error("Lỗi lấy dữ liệu:", error);
-      throw new Error("Không tìm thấy sản phẩm hoặc lỗi kết nối.");
+      // Log chi tiết lỗi ra Console (F12) để debug nếu cần
+      console.error("Lỗi Blockchain (Đọc):", error);
+
+      // Phân loại lỗi để báo người dùng
+      if (error.code === 'CALL_EXCEPTION') {
+        throw new Error("Sản phẩm không tồn tại trên hệ thống.");
+      }
+      if (error.code === 'NETWORK_ERROR' || error.message.includes("network")) {
+        throw new Error("Lỗi kết nối mạng Cronos. Vui lòng thử lại sau!");
+      }
+      
+      throw new Error("Không tìm thấy sản phẩm hoặc lỗi hệ thống.");
     }
   }
 };
