@@ -53,7 +53,7 @@ const ProductList: React.FC = () => {
             className="btn-submit"
             style={{ width: '150px', margin: 0, height: '45px' }}
           >
-            {loading ? 'Đang tìm...' : '🔎 Kiểm tra'}
+            {loading ? 'Đang tìm...' : 'Kiểm tra'}
           </button>
         </div>
       </form>
